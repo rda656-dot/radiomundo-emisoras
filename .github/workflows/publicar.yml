@@ -1,0 +1,39 @@
+name: Publicar lista de emisoras
+
+on:
+  schedule:
+    - cron: "17 4 1 * *"   # el día 1 de cada mes, a las 4:17 UTC
+  workflow_dispatch:        # botón para lanzarla a mano
+
+permissions:
+  contents: write
+
+concurrency: publicar
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: java Generar.java
+      - name: Publicar en la versión «lista»
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view lista >/dev/null 2>&1 || gh release create lista \
+            --title "Lista de emisoras" --notes "Se renueva sola el día 1 de cada mes."
+          gh release upload lista salida/emisoras.json.gz --clobber
+      # GitHub detiene las acciones programadas tras 60 días sin cambios en el repositorio:
+      # guardar el estado cada mes lo evita.
+      - name: Guardar el estado
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add estado.json
+          git diff --cached --quiet || git commit -m "Lista de $(date +%Y-%m)"
+          git push
